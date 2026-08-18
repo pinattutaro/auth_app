@@ -1,0 +1,71 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AuthAccountType {
+  OAUTH
+  CREDENTIAL
+}
+
+model User {
+  id String @id @default(uuid())
+  username String @unique @default(uuid())
+  email String @unique
+  name String
+  avatarUrl String?
+  accounts AuthAccount[]
+  sessions Session[]
+  createdAt DateTime @default(now())
+}
+
+model AuthAccount {
+  id String @id @default(uuid())
+  type AuthAccountType
+  provider String
+  providerUserId String
+  userId String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credential Credential?
+}
+
+model Credential {
+  id           String      @id @default(uuid())
+  accountId    String      @unique
+  passwordHash String
+  updatedAt    DateTime    @default(now()) @updatedAt
+
+  account      AuthAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
+
+model Session {
+  id String @id @default(uuid())
+  userId String
+  refreshTokenHash String @unique
+  userAgent String
+  ipAddress String
+  createdAt DateTime @default(now())
+
+  lastSeenAt DateTime @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+  @@index([userId, revokedAt, expiresAt])
+}

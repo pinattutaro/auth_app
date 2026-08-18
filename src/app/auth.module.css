@@ -1,0 +1,91 @@
+.page {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-geist-sans);
+  padding: 24px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 360px;
+}
+
+.card h1 {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.field input {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #dcdcdc;
+  font-size: 14px;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.field input:focus {
+  outline: 2px solid #383838;
+  outline-offset: 1px;
+}
+
+.submit {
+  height: 40px;
+  border-radius: 128px;
+  border: none;
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 500;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.error {
+  font-size: 13px;
+  color: #d92626;
+}
+
+.footer {
+  font-size: 13px;
+  color: #666;
+}
+
+.footer a {
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+@media (prefers-color-scheme: dark) {
+  .field input {
+    border-color: #333;
+  }
+
+  .footer {
+    color: #999;
+  }
+}
