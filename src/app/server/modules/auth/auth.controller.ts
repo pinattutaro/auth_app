@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express"
 import { HttpError } from "../../middleware/error.middleware";
+import { setAuthCookies, clearAuthCookies } from "./auth.cookies";
 import {
     loginService,
     refreshService,
@@ -29,7 +30,8 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
             ...(req.ip !== undefined ? { ipAddress: req.ip } : {}),
             userAgent: req.headers['user-agent'] ?? "unknown",
         });
-        res.status(200).json(result);
+        setAuthCookies(res, result);
+        res.status(200).json({ user: result.user, expiresIn: result.expiresIn });
     } catch (err) {
         next(err);
     }
@@ -37,9 +39,9 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
 
 export const refresh = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const refreshToken = req.body.refreshToken as string;
+        const refreshToken = req.cookies?.refreshToken as string | undefined;
         if (!refreshToken) {
-            throw new HttpError(400, "Refresh token is required", "REFRESH_TOKEN_REQUIRED");
+            throw new HttpError(401, "Refresh token is required", "REFRESH_TOKEN_REQUIRED");
         }
 
         const result = await refreshService({
@@ -47,20 +49,23 @@ export const refresh = async (req: Request, res: Response, next: NextFunction) =
             ...(req.ip !== undefined ? { ipAddress: req.ip } : {}),
             userAgent: req.headers['user-agent'] ?? "unknown",
         });
-        res.status(200).json(result);
+        setAuthCookies(res, result);
+        res.status(200).json({ expiresIn: result.expiresIn });
     } catch (err) {
+        if (err instanceof HttpError && err.statusCode === 401) {
+            clearAuthCookies(res);
+        }
         next(err);
     }
 }
 
 export const logout = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const refreshToken = req.body.refreshToken as string;
-        if (!refreshToken) {
-            throw new HttpError(400, "Refresh token is required", "REFRESH_TOKEN_REQUIRED");
+        const refreshToken = req.cookies?.refreshToken as string | undefined;
+        if (refreshToken) {
+            await logoutService({ refreshToken });
         }
-
-        await logoutService({ refreshToken });
+        clearAuthCookies(res);
         res.status(200).json({ ok: true });
     } catch (err) {
         next(err);
@@ -87,7 +92,8 @@ export const signup = async (req: Request, res: Response, next: NextFunction) =>
 			...(req.ip !== undefined ? { ipAddress: req.ip } : {}),
 			userAgent: req.headers["user-agent"] ?? "unknown",
 		});
-		res.status(201).json(result);
+		setAuthCookies(res, result);
+		res.status(201).json({ user: result.user, expiresIn: result.expiresIn });
 	} catch (err) {
 		next(err);
 	}

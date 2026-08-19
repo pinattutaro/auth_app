@@ -17,7 +17,7 @@ import type { LoginInput, RefreshInput, SignupInput, LoginOutput, getMeOutput } 
 const env = process.env;
 
 const ACCESS_TOKEN_TTL_SEC = 15 * 60; // 15 minutes
-const REFRESH_TOKEN_TTL_DAY = 30; // 30 days
+export const REFRESH_TOKEN_TTL_DAY = 30; // 30 days
 
 const hashToken = (token: string): string => crypto.createHash("sha256").update(token).digest("hex");
 
@@ -148,34 +148,7 @@ export const loginService = async (input: LoginInput): Promise<LoginOutput> => {
         // user = await resolveuserByOAuth(input.provider, input.idToken);
     }
 
-    const result = await createAccessToken(user, input.ipAddress, input.userAgent);
-    // return result;
-
-    const refreshToken = generateRefreshToken();
-    const refreshTokenHash = hashToken(refreshToken);
-
-    const session = await prisma.session.create({
-        data: {
-            userId: user.id,
-            refreshTokenHash,
-            ipAddress: input.ipAddress ?? "unknown",
-            userAgent: input.userAgent ?? "unknown",
-            expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_DAY * 24 * 60 * 60 * 1000),
-        },
-    });
-
-    const accessToken = signAccessToken(user.id, session.id);
-
-    return {
-        accessToken,
-        refreshToken,
-        expiresIn: ACCESS_TOKEN_TTL_SEC,
-        user: {
-            username: user.username,
-            avatarUrl: user.avatarUrl,
-            name: user.name,
-        }
-    };
+    return createAccessToken(user, input.ipAddress, input.userAgent);
 }
 
 export const refreshService = async (input: RefreshInput) => {

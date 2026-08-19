@@ -5,12 +5,8 @@ import type { getMeOutput } from "../server/modules/auth/auth.types";
 import * as api from "../lib/api";
 import type { ApiError } from "../lib/api";
 
-const REFRESH_TOKEN_KEY = "refreshToken";
-const ACCESS_TOKEN_KEY = "accessToken";
-
 type AuthContextValue = {
   user: getMeOutput | null;
-  accessToken: string | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, password: string, name: string) => Promise<void>;
@@ -22,35 +18,25 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<getMeOutput | null>(null);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const refreshPromiseRef = useRef<Promise<string | null> | null>(null);
+  const refreshPromiseRef = useRef<Promise<boolean> | null>(null);
 
   const clearSession = useCallback(() => {
-    window.localStorage.removeItem(REFRESH_TOKEN_KEY);
-    window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-    setAccessToken(null);
     setUser(null);
   }, []);
 
   // Only one refresh call runs at a time: concurrent 401s share the same
   // in-flight refresh so the rotating refresh token isn't invalidated by a
   // second request racing the first one's rotation.
-  const refreshSession = useCallback((): Promise<string | null> => {
+  const refreshSession = useCallback((): Promise<boolean> => {
     if (refreshPromiseRef.current) return refreshPromiseRef.current;
-
-    const storedRefreshToken = window.localStorage.getItem(REFRESH_TOKEN_KEY);
-    if (!storedRefreshToken) return Promise.resolve(null);
 
     const pending = (async () => {
       try {
-        const refreshed = await api.refresh(storedRefreshToken);
-        window.localStorage.setItem(REFRESH_TOKEN_KEY, refreshed.refreshToken);
-        window.localStorage.setItem(ACCESS_TOKEN_KEY, refreshed.accessToken);
-        setAccessToken(refreshed.accessToken);
-        return refreshed.accessToken;
+        await api.refresh();
+        return true;
       } catch {
-        return null;
+        return false;
       } finally {
         refreshPromiseRef.current = null;
       }
@@ -60,93 +46,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return pending;
   }, []);
 
-  // Sends an authenticated request; on a 401 it refreshes the access token
-  // and retries once, logging the user out if the retry still fails.
   const authedFetch = useCallback(async (url: string, options: RequestInit = {}): Promise<Response> => {
-    let res = accessToken
-      ? await api.authedFetch(url, accessToken, options)
-      : new Response(null, { status: 401 });
+    let res = await api.authedFetch(url, options);
 
     if (res.status === 401) {
-      const newAccessToken = await refreshSession();
-      if (!newAccessToken) {
+      const refreshed = await refreshSession();
+      if (!refreshed) {
         clearSession();
         return res;
       }
-      res = await api.authedFetch(url, newAccessToken, options);
+      res = await api.authedFetch(url, options);
       if (res.status === 401) {
         clearSession();
       }
     }
 
     return res;
-  }, [accessToken, refreshSession, clearSession]);
+  }, [refreshSession, clearSession]);
 
   useEffect(() => {
-    const storedRefreshToken = window.localStorage.getItem(REFRESH_TOKEN_KEY);
-    const storedAccessToken = window.localStorage.getItem(ACCESS_TOKEN_KEY);
-    if (!storedRefreshToken) {
-      setIsLoading(false);
-      return;
-    }
-
     (async () => {
       try {
-        if (storedAccessToken) {
-          try {
-            const currentUser = await api.me(storedAccessToken);
-            setAccessToken(storedAccessToken);
-            setUser(currentUser);
-            return;
-          } catch {
-            // Access token expired or invalid; fall through to refresh.
-          }
-        }
+        const currentUser = await api.me();
+        setUser(currentUser);
+        return;
+      } catch {
+        // No valid access token cookie; fall through to refresh.
+      }
 
-        const newAccessToken = await refreshSession();
-        if (!newAccessToken) {
+      try {
+        const refreshed = await refreshSession();
+        if (!refreshed) {
           clearSession();
           return;
         }
-        const currentUser = await api.me(newAccessToken);
+        const currentUser = await api.me();
         setUser(currentUser);
       } catch {
         clearSession();
-      } finally {
-        setIsLoading(false);
       }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    })().finally(() => setIsLoading(false));
+  }, [refreshSession, clearSession]);
 
-  const applySession = useCallback(async (result: { accessToken: string; refreshToken: string }) => {
-    window.localStorage.setItem(REFRESH_TOKEN_KEY, result.refreshToken);
-    window.localStorage.setItem(ACCESS_TOKEN_KEY, result.accessToken);
-    setAccessToken(result.accessToken);
-    const currentUser = await api.me(result.accessToken);
+  const login = useCallback(async (email: string, password: string) => {
+    await api.login(email, password);
+    const currentUser = await api.me();
     setUser(currentUser);
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const result = await api.login(email, password);
-    await applySession(result);
-  }, [applySession]);
-
   const signup = useCallback(async (email: string, password: string, name: string) => {
-    const result = await api.signup(email, password, name);
-    await applySession(result);
-  }, [applySession]);
+    await api.signup(email, password, name);
+    const currentUser = await api.me();
+    setUser(currentUser);
+  }, []);
 
   const logout = useCallback(async () => {
-    const storedRefreshToken = window.localStorage.getItem(REFRESH_TOKEN_KEY);
-    if (storedRefreshToken) {
-      await api.logout(storedRefreshToken).catch(() => {});
-    }
+    await api.logout().catch(() => {});
     clearSession();
   }, [clearSession]);
 
   return (
-    <AuthContext.Provider value={{ user, accessToken, isLoading, login, signup, logout, authedFetch }}>
+    <AuthContext.Provider value={{ user, isLoading, login, signup, logout, authedFetch }}>
       {children}
     </AuthContext.Provider>
   );

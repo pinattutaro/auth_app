@@ -13,8 +13,7 @@ const env = process.env;
 
 export const authMiddleware = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const authHeader = req.headers.authorization;
-        const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+        const token = req.cookies?.accessToken as string | undefined;
         if (!token) {
             console.log("[authMiddleware] No token provided");
             return res.status(401).json({ error: "Unauthorized" });
